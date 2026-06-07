@@ -1,0 +1,19 @@
+# Maven
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Database files
+data/
+
+# Claude Code
+.claude/
+
+# OS
+Thumbs.db
+.DS_Store

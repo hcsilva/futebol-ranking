@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{layout/base :: head('Montar Times - Futebol dos Sábados')}"></head>
+<style>
+    .grade-jogadores {
+        column-count: 1;
+        column-rule: 1px solid #dee2e6;
+        column-gap: 0;
+    }
+    @media (min-width: 576px) { .grade-jogadores { column-count: 2; } }
+    @media (min-width: 992px) { .grade-jogadores { column-count: 3; } }
+
+    .jogador-item {
+        break-inside: avoid;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        border-bottom: 1px solid #f0f0f0;
+        cursor: pointer;
+        transition: background-color 0.12s;
+    }
+    .jogador-item:hover { background-color: #f0f9f0; }
+    .jogador-item:has(input:checked) { background-color: #e8f5e9; }
+    .jogador-item input { flex-shrink: 0; margin: 0; }
+</style>
+<body class="bg-light">
+<nav th:replace="~{layout/base :: navbar}"></nav>
+
+<div class="container pb-5">
+    <h2 class="mb-4"><i class="bi bi-shuffle text-success me-2"></i>Montar Times</h2>
+
+    <div th:if="${erro}" class="alert alert-danger alert-dismissible fade show">
+        <span th:text="${erro}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <!-- Seleção de jogadores -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-person-check me-1 text-success"></i><strong>Jogadores disponíveis</strong></span>
+            <span class="text-muted small" id="contador-sel"></span>
+        </div>
+        <div class="card-body">
+            <div th:if="${jogadores.empty}" class="text-muted text-center py-3">
+                Nenhum jogador cadastrado. <a th:href="@{/jogadores}">Cadastre jogadores</a> primeiro.
+            </div>
+            <form th:unless="${jogadores.empty}" id="formMontar" th:action="@{/montar-times}" method="post">
+                <div class="grade-jogadores border rounded overflow-hidden bg-white mb-3">
+                    <label th:each="j : ${jogadores}"
+                           class="jogador-item"
+                           th:for="'j-' + ${j.id}">
+                        <input class="form-check-input check-jogador" type="checkbox"
+                               name="selecionados" th:value="${j.id}"
+                               th:id="'j-' + ${j.id}"
+                               th:checked="${selecionados == null || selecionados.contains(j.id)}">
+                        <span>
+                            <span th:text="${j.nome}"></span>
+                            <span th:if="${!j.posicaoDisplay.isEmpty()}"
+                                  class="text-muted small ms-1"
+                                  th:text="${j.posicaoDisplay}"></span>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <button type="button" class="btn btn-outline-secondary btn-sm"
+                            onclick="toggleTodos(true)">Selecionar todos</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm"
+                            onclick="toggleTodos(false)">Desmarcar todos</button>
+                    <div class="ms-auto d-flex gap-2">
+                        <button type="submit" name="modo" value="manual"
+                                class="btn btn-outline-primary px-3">
+                            <i class="bi bi-list-check me-1"></i>Montar Time Manual
+                        </button>
+                        <button type="submit" name="modo" value="auto"
+                                class="btn btn-success px-4">
+                            <i class="bi bi-shuffle me-1"></i>Sortear Times
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Token CSRF para o POST dinâmico de registrar partida -->
+    <input type="hidden" id="csrf-token"
+           th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+
+    <!-- Times gerados -->
+    <div th:if="${timeA != null}" id="secao-times">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0"><i class="bi bi-people-fill text-success me-2"></i>Times</h4>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="limparTimes()">
+                    <i class="bi bi-trash me-1"></i>Limpar Times
+                </button>
+                <button type="button" class="btn btn-success btn-sm" onclick="abrirModalRegistro()">
+                    <i class="bi bi-clipboard-check me-1"></i>Registrar Partida
+                </button>
+                <button type="button" class="btn btn-sm text-white"
+                        style="background-color:#25D366;"
+                        onclick="compartilharWhatsApp()">
+                    <i class="bi bi-whatsapp me-1"></i>Enviar times pelo WhatsApp
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-4">
+
+            <!-- Time A -->
+            <div class="col-md-6">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-people-fill me-1"></i><strong>Time A</strong></span>
+                        <span class="badge bg-white text-primary" id="count-a">0</span>
+                    </div>
+                    <ul class="list-group list-group-flush" id="lista-time-a">
+                        <li th:each="j : ${timeA}"
+                            class="list-group-item d-flex justify-content-between align-items-center"
+                            th:data-id="${j.id}">
+                            <span>
+                                <i class="bi bi-person text-muted me-1"></i>
+                                <span th:text="${j.nome}"></span>
+                                <span th:if="${!j.posicaoDisplay.isEmpty()}"
+                                      class="text-muted ms-1"
+                                      th:text="${j.posicaoDisplay}"></span>
+                            </span>
+                            <button class="btn btn-sm btn-outline-primary" onclick="mover(this)"
+                                    title="Mover para Time B">
+                                <i class="bi bi-arrow-right"></i>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Time B -->
+            <div class="col-md-6">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-people-fill me-1"></i><strong>Time B</strong></span>
+                        <span class="badge bg-white text-danger" id="count-b">0</span>
+                    </div>
+                    <ul class="list-group list-group-flush" id="lista-time-b">
+                        <li th:each="j : ${timeB}"
+                            class="list-group-item d-flex justify-content-between align-items-center"
+                            th:data-id="${j.id}">
+                            <span>
+                                <i class="bi bi-person text-muted me-1"></i>
+                                <span th:text="${j.nome}"></span>
+                                <span th:if="${!j.posicaoDisplay.isEmpty()}"
+                                      class="text-muted ms-1"
+                                      th:text="${j.posicaoDisplay}"></span>
+                            </span>
+                            <button class="btn btn-sm btn-outline-danger" onclick="mover(this)"
+                                    title="Mover para Time A">
+                                <i class="bi bi-arrow-left"></i>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Pool de atribuição manual -->
+        <div th:if="${pool != null}" id="pool-section" class="mt-4">
+            <div class="card shadow-sm border-primary">
+                <div class="card-header bg-primary bg-opacity-10 d-flex justify-content-between align-items-center">
+                    <span class="fw-bold text-primary">
+                        <i class="bi bi-list-check me-1"></i>Atribuir Jogadores
+                    </span>
+                    <span class="badge bg-primary" id="pool-count"
+                          th:text="${pool.size()}"></span>
+                </div>
+                <div id="lista-pool">
+                    <div th:if="${pool.empty}" class="text-center text-muted py-3 small">
+                        Todos os jogadores foram atribuídos.
+                    </div>
+                    <div th:each="j : ${pool}"
+                         class="pool-item d-flex align-items-center justify-content-between px-3 py-2 border-bottom"
+                         th:data-id="${j.id}">
+                        <span>
+                            <i class="bi bi-person text-muted me-1"></i>
+                            <span th:text="${j.nome}"></span>
+                            <span th:if="${!j.posicaoDisplay.isEmpty()}"
+                                  class="text-muted small ms-1"
+                                  th:text="${j.posicaoDisplay}"></span>
+                        </span>
+                        <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-primary btn-sm"
+                                    onclick="moverDoPool(this,'a')">
+                                Time A
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm"
+                                    onclick="moverDoPool(this,'b')">
+                                Time B
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Adicionar Convidado -->
+        <div class="mt-4">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-person-plus text-warning fs-5"></i>
+                <strong class="small">Adicionar Convidado</strong>
+                <span class="text-muted small">(não entra na pontuação)</span>
+            </div>
+            <div class="d-flex gap-2 mt-2" style="max-width: 380px;">
+                <input type="text" id="input-convidado" class="form-control form-control-sm"
+                       placeholder="Nome do convidado" maxlength="60"
+                       onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarConvidado();}">
+                <button type="button" class="btn btn-warning btn-sm text-dark text-nowrap"
+                        onclick="adicionarConvidado()">
+                    <i class="bi bi-plus-lg me-1"></i>Adicionar
+                </button>
+            </div>
+        </div>
+
+        <!-- Legenda da formação -->
+        <div class="mt-3 text-muted small text-center">
+            Formação ideal: 1 Goleiro · 1 Fixo · 2 Alas · 2 Meio Campo · 1 Atacante por time
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Registrar Partida -->
+<div class="modal fade" id="modalRegistrar" tabindex="-1" aria-labelledby="modalRegistrarLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="modalRegistrarLabel">
+                    <i class="bi bi-clipboard-check me-2"></i>Registrar Partida
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+
+                <!-- Resumo dos times -->
+                <div class="row g-2 mb-4">
+                    <div class="col-5">
+                        <div class="border rounded p-2 bg-primary bg-opacity-10 text-center">
+                            <div class="fw-bold text-primary small mb-1">Time A</div>
+                            <div id="modal-count-a" class="text-muted small"></div>
+                        </div>
+                    </div>
+                    <div class="col-2 d-flex align-items-center justify-content-center text-muted fw-bold">
+                        VS
+                    </div>
+                    <div class="col-5">
+                        <div class="border rounded p-2 bg-danger bg-opacity-10 text-center">
+                            <div class="fw-bold text-danger small mb-1">Time B</div>
+                            <div id="modal-count-b" class="text-muted small"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <label for="modal-data" class="form-label fw-semibold">Data da partida</label>
+                    <input type="date" id="modal-data" class="form-control" style="max-width: 180px;">
+                </div>
+                <div class="text-muted small mt-2">
+                    <i class="bi bi-info-circle me-1"></i>O resultado será definido na tela de Partidas.
+                </div>
+
+                <div id="modal-erro" class="text-danger small mt-2" style="display:none"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success" onclick="confirmarRegistro()">
+                    <i class="bi bi-check-circle me-1"></i>Registrar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    function mover(btn) {
+        const li = btn.closest('li');
+        const emA = li.closest('#lista-time-a') !== null;
+
+        if (emA) {
+            btn.className = 'btn btn-sm btn-outline-danger';
+            btn.querySelector('i').className = 'bi bi-arrow-left';
+            btn.title = 'Mover para Time A';
+            document.getElementById('lista-time-b').appendChild(li);
+        } else {
+            btn.className = 'btn btn-sm btn-outline-primary';
+            btn.querySelector('i').className = 'bi bi-arrow-right';
+            btn.title = 'Mover para Time B';
+            document.getElementById('lista-time-a').appendChild(li);
+        }
+
+        atualizarContagem();
+    }
+
+    function atualizarContagem() {
+        const ca = document.getElementById('count-a');
+        const cb = document.getElementById('count-b');
+        if (ca) ca.textContent = document.querySelectorAll('#lista-time-a li').length;
+        if (cb) cb.textContent = document.querySelectorAll('#lista-time-b li').length;
+    }
+
+    function toggleTodos(sel) {
+        document.querySelectorAll('.check-jogador').forEach(cb => cb.checked = sel);
+        atualizarContadorSel();
+    }
+
+    function atualizarContadorSel() {
+        const n = document.querySelectorAll('.check-jogador:checked').length;
+        const total = document.querySelectorAll('.check-jogador').length;
+        const el = document.getElementById('contador-sel');
+        if (el) el.textContent = n + ' de ' + total + ' selecionados';
+    }
+
+    function criarPoolItem(id, nome, posicao) {
+        const div = document.createElement('div');
+        div.className = 'pool-item d-flex align-items-center justify-content-between px-3 py-2 border-bottom';
+        if (id) div.dataset.id = id;
+
+        const span = document.createElement('span');
+        const icon = document.createElement('i');
+        icon.className = 'bi bi-person text-muted me-1';
+        const txtNome = document.createElement('span');
+        txtNome.textContent = nome;
+        span.appendChild(icon);
+        span.appendChild(txtNome);
+        if (posicao) {
+            const txtPos = document.createElement('span');
+            txtPos.className = 'text-muted small ms-1';
+            txtPos.textContent = posicao;
+            span.appendChild(txtPos);
+        }
+
+        const divBtns = document.createElement('div');
+        divBtns.className = 'd-flex gap-1';
+        const btnA = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-primary btn-sm', textContent: 'Time A' });
+        btnA.setAttribute('onclick', "moverDoPool(this,'a')");
+        const btnB = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-danger btn-sm', textContent: 'Time B' });
+        btnB.setAttribute('onclick', "moverDoPool(this,'b')");
+        divBtns.appendChild(btnA);
+        divBtns.appendChild(btnB);
+
+        div.appendChild(span);
+        div.appendChild(divBtns);
+        return div;
+    }
+
+    function limparTimes() {
+        const listaPool = document.getElementById('lista-pool');
+        const listaA    = document.getElementById('lista-time-a');
+        const listaB    = document.getElementById('lista-time-b');
+        if (!listaA || !listaB) return;
+
+        [...listaA.querySelectorAll('li'), ...listaB.querySelectorAll('li')].forEach(li => {
+            if (!li.dataset.id) { li.remove(); return; } // convidados descartados
+
+            if (listaPool) {
+                const nomeEl  = li.querySelector('span > span:first-of-type');
+                const posEl   = li.querySelector('span > span.text-muted');
+                listaPool.appendChild(
+                    criarPoolItem(li.dataset.id, nomeEl?.textContent ?? '', posEl?.textContent ?? '')
+                );
+            }
+            li.remove();
+        });
+
+        const poolCount = document.getElementById('pool-count');
+        if (poolCount) poolCount.textContent = document.querySelectorAll('.pool-item').length;
+        atualizarContagem();
+    }
+
+    function moverDoPool(btn, time) {
+        const item = btn.closest('.pool-item');
+        const id   = item.dataset.id;
+
+        // Lê nome e posição do DOM do item de pool
+        const spans = item.querySelectorAll('span > span');
+        const nome   = spans[0] ? spans[0].textContent : '';
+        const posicao = spans[1] ? spans[1].textContent : '';
+
+        item.remove();
+
+        // Atualiza contador do pool
+        const poolCount = document.getElementById('pool-count');
+        if (poolCount) poolCount.textContent = document.querySelectorAll('.pool-item').length;
+
+        // Cria item no time destino
+        const lista = document.getElementById('lista-time-' + time);
+        const li = document.createElement('li');
+        li.className = 'list-group-item d-flex justify-content-between align-items-center';
+        if (id) li.dataset.id = id;
+
+        const span = document.createElement('span');
+        const icon = document.createElement('i');
+        icon.className = 'bi bi-person text-muted me-1';
+        const txtNome = document.createElement('span');
+        txtNome.textContent = nome;
+        span.appendChild(icon);
+        span.appendChild(txtNome);
+        if (posicao) {
+            const txtPos = document.createElement('span');
+            txtPos.className = 'text-muted ms-1';
+            txtPos.textContent = posicao;
+            span.appendChild(txtPos);
+        }
+
+        const moveBtn = document.createElement('button');
+        moveBtn.setAttribute('onclick', 'mover(this)');
+        if (time === 'a') {
+            moveBtn.className = 'btn btn-sm btn-outline-primary';
+            moveBtn.title = 'Mover para Time B';
+            moveBtn.innerHTML = '<i class="bi bi-arrow-right"></i>';
+        } else {
+            moveBtn.className = 'btn btn-sm btn-outline-danger';
+            moveBtn.title = 'Mover para Time A';
+            moveBtn.innerHTML = '<i class="bi bi-arrow-left"></i>';
+        }
+
+        li.appendChild(span);
+        li.appendChild(moveBtn);
+        lista.appendChild(li);
+        atualizarContagem();
+    }
+
+    function adicionarConvidado() {
+        const input = document.getElementById('input-convidado');
+        const nome = input.value.trim();
+        if (!nome) return;
+
+        const listaA = document.getElementById('lista-time-a');
+        const listaB = document.getElementById('lista-time-b');
+        if (!listaA || !listaB) {
+            alert('Gere os times antes de adicionar convidados.');
+            return;
+        }
+
+        // Cria o item (sem data-id — convidado não entra na pontuação)
+        const li = document.createElement('li');
+        li.className = 'list-group-item d-flex justify-content-between align-items-center';
+
+        const spanNome = document.createElement('span');
+        spanNome.className = 'd-flex align-items-center gap-1';
+
+        const icon = document.createElement('i');
+        icon.className = 'bi bi-person-fill text-warning me-1';
+
+        const txtNome = document.createElement('span');
+        txtNome.textContent = nome;
+
+        const badge = document.createElement('span');
+        badge.className = 'badge bg-warning text-dark ms-1';
+        badge.style.fontSize = '0.7rem';
+        badge.textContent = 'Convidado';
+
+        spanNome.appendChild(icon);
+        spanNome.appendChild(txtNome);
+        spanNome.appendChild(badge);
+
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-sm btn-outline-primary';
+        btn.title = 'Mover para Time B';
+        btn.setAttribute('onclick', 'mover(this)');
+        btn.innerHTML = '<i class="bi bi-arrow-right"></i>';
+
+        li.appendChild(spanNome);
+        li.appendChild(btn);
+
+        // Vai para o time com menos jogadores
+        const destino = listaA.children.length <= listaB.children.length ? listaA : listaB;
+        if (destino === listaB) {
+            btn.className = 'btn btn-sm btn-outline-danger';
+            btn.querySelector('i').className = 'bi bi-arrow-left';
+            btn.title = 'Mover para Time A';
+        }
+        destino.appendChild(li);
+
+        input.value = '';
+        input.focus();
+        atualizarContagem();
+    }
+
+    function compartilharWhatsApp() {
+        const lerJogadores = (listaId) =>
+            [...document.querySelectorAll('#' + listaId + ' li')].map(li => {
+                const nome   = li.querySelector('span > span:first-of-type')?.textContent?.trim() ?? '';
+                const posEl  = li.querySelector('span > span.text-muted');
+                const pos    = posEl ? ' ' + posEl.textContent.trim() : '';
+                return '• ' + nome + pos;
+            });
+
+        const timeA = lerJogadores('lista-time-a');
+        const timeB = lerJogadores('lista-time-b');
+
+        if (timeA.length === 0 && timeB.length === 0) {
+            alert('Monte os times antes de compartilhar.');
+            return;
+        }
+
+        const linhas = [
+            '🏆 *Campeonato Futebol*',
+            '',
+            '⚽ *Time A* (' + timeA.length + ' jogadores)',
+            ...timeA,
+            '',
+            '🆚',
+            '',
+            '⚽ *Time B* (' + timeB.length + ' jogadores)',
+            ...timeB,
+        ];
+
+        const mensagem = linhas.join('\n');
+        window.open('https://wa.me/?text=' + encodeURIComponent(mensagem), '_blank');
+    }
+
+    function abrirModalRegistro() {
+        const timeA = [...document.querySelectorAll('#lista-time-a li')];
+        const timeB = [...document.querySelectorAll('#lista-time-b li')];
+
+        if (timeA.length === 0 || timeB.length === 0) {
+            alert('Ambos os times precisam ter ao menos 1 jogador.');
+            return;
+        }
+
+        // Preenche resumo dos times no modal
+        document.getElementById('modal-count-a').textContent = timeA.length + ' jogador' + (timeA.length > 1 ? 'es' : '');
+        document.getElementById('modal-count-b').textContent = timeB.length + ' jogador' + (timeB.length > 1 ? 'es' : '');
+
+        // Data padrão = hoje
+        document.getElementById('modal-data').value = new Date().toLocaleDateString('en-CA');
+
+        // Limpa estado anterior
+        document.getElementById('modal-erro').style.display = 'none';
+
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalRegistrar')).show();
+    }
+
+    function confirmarRegistro() {
+        const data   = document.getElementById('modal-data').value;
+        const erroEl = document.getElementById('modal-erro');
+
+        if (!data) {
+            erroEl.textContent = 'Informe a data da partida.';
+            erroEl.style.display = 'block';
+            return;
+        }
+
+        // Convidados não têm data-id — são filtrados aqui
+        const timeA = [...document.querySelectorAll('#lista-time-a li')].map(li => li.dataset.id).filter(id => id);
+        const timeB = [...document.querySelectorAll('#lista-time-b li')].map(li => li.dataset.id).filter(id => id);
+        const csrf  = document.getElementById('csrf-token');
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/partidas/nova';
+
+        const hidden = (name, value) => Object.assign(document.createElement('input'), { type: 'hidden', name, value });
+
+        timeA.forEach(id => form.appendChild(hidden('timeA', id)));
+        timeB.forEach(id => form.appendChild(hidden('timeB', id)));
+        form.appendChild(hidden('dataPartida', data));
+        form.appendChild(hidden(csrf.name, csrf.value));
+
+        document.body.appendChild(form);
+        form.submit();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        atualizarContagem();
+        atualizarContadorSel();
+        document.querySelectorAll('.check-jogador').forEach(cb =>
+            cb.addEventListener('change', atualizarContadorSel)
+        );
+    });
+</script>
+</body>
+</html>

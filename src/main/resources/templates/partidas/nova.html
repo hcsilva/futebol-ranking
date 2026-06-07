@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{layout/base :: head('Nova Partida - Futebol dos Sábados')}"></head>
+<body class="bg-light">
+<nav th:replace="~{layout/base :: navbar}"></nav>
+
+<div class="container">
+    <h2 class="mb-4"><i class="bi bi-plus-circle-fill text-success me-2"></i>Registrar Partida</h2>
+
+    <div th:if="${erro}" class="alert alert-danger alert-dismissible fade show">
+        <span th:text="${erro}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <form th:action="@{/partidas/nova}" method="post" id="formPartida">
+        <div class="row g-4 mb-4">
+            <!-- Time A -->
+            <div class="col-md-5">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-primary text-white">
+                        <i class="bi bi-people-fill me-1"></i>Time A
+                        <span class="badge bg-white text-primary ms-2" id="countA">0</span>
+                    </div>
+                    <div class="card-body" style="max-height: 450px; overflow-y: auto;">
+                        <div th:if="${jogadores.empty}" class="text-muted text-center p-3">
+                            Nenhum jogador cadastrado.
+                        </div>
+                        <div th:each="j : ${jogadores}" class="form-check mb-1">
+                            <input class="form-check-input check-a" type="checkbox"
+                                   name="timeA" th:value="${j.id}"
+                                   th:id="'a-' + ${j.id}">
+                            <label class="form-check-label" th:for="'a-' + ${j.id}" th:text="${j.nome}"></label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resultado -->
+            <div class="col-md-2 d-flex flex-column align-items-center justify-content-center">
+                <div class="card shadow-sm w-100">
+                    <div class="card-header bg-warning text-dark text-center fw-bold">
+                        Resultado
+                    </div>
+                    <div class="card-body">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="resultado"
+                                   value="VITORIA_A" id="vitA" required>
+                            <label class="form-check-label" for="vitA">Vitória A</label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="resultado"
+                                   value="EMPATE" id="empate">
+                            <label class="form-check-label" for="empate">Empate</label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="resultado"
+                                   value="VITORIA_B" id="vitB">
+                            <label class="form-check-label" for="vitB">Vitória B</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Time B -->
+            <div class="col-md-5">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-danger text-white">
+                        <i class="bi bi-people-fill me-1"></i>Time B
+                        <span class="badge bg-white text-danger ms-2" id="countB">0</span>
+                    </div>
+                    <div class="card-body" style="max-height: 450px; overflow-y: auto;">
+                        <div th:if="${jogadores.empty}" class="text-muted text-center p-3">
+                            Nenhum jogador cadastrado.
+                        </div>
+                        <div th:each="j : ${jogadores}" class="form-check mb-1">
+                            <input class="form-check-input check-b" type="checkbox"
+                                   name="timeB" th:value="${j.id}"
+                                   th:id="'b-' + ${j.id}">
+                            <label class="form-check-label" th:for="'b-' + ${j.id}" th:text="${j.nome}"></label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-4">
+            <label for="dataPartida" class="form-label fw-semibold">Data da partida</label>
+            <input type="date" id="dataPartida" name="dataPartida"
+                   class="form-control" style="max-width: 200px;"
+                   th:value="${#temporals.format(#temporals.createToday(), 'yyyy-MM-dd')}" required>
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-success btn-lg">
+                <i class="bi bi-check-circle me-1"></i>Salvar Partida
+            </button>
+            <a th:href="@{/partidas}" class="btn btn-outline-secondary btn-lg">Cancelar</a>
+        </div>
+    </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    function updateCount(cls, badgeId) {
+        const count = document.querySelectorAll('.' + cls + ':checked').length;
+        document.getElementById(badgeId).textContent = count;
+    }
+
+    document.querySelectorAll('.check-a').forEach(cb => {
+        cb.addEventListener('change', () => updateCount('check-a', 'countA'));
+    });
+    document.querySelectorAll('.check-b').forEach(cb => {
+        cb.addEventListener('change', () => updateCount('check-b', 'countB'));
+    });
+
+    document.getElementById('formPartida').addEventListener('submit', function(e) {
+        const timeA = document.querySelectorAll('.check-a:checked');
+        const timeB = document.querySelectorAll('.check-b:checked');
+        if (timeA.length === 0 || timeB.length === 0) {
+            e.preventDefault();
+            alert('Selecione ao menos um jogador em cada time.');
+            return;
+        }
+        const idsA = Array.from(timeA).map(c => c.value);
+        const idsB = Array.from(timeB).map(c => c.value);
+        const intersecao = idsA.filter(id => idsB.includes(id));
+        if (intersecao.length > 0) {
+            e.preventDefault();
+            alert('Um jogador não pode estar nos dois times.');
+        }
+    });
+</script>
+</body>
+</html>
